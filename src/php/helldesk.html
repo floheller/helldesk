@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Helldesk – Ticketübersicht</title>
+  <link rel="stylesheet" href="helldesk.css">
+  <script src="js/HelldeskMain.js" defer></script>
+</head>
+<body>
+  <header class="page-header">
+    <h1>Ticketübersicht</h1>
+    <p>Wähle links ein Ticket aus, um die Details anzuzeigen.</p>
+  </header>
+
+  <main class="page-content">
+    <section class="toolbar" aria-label="Ticket-Einstellungen">
+      <div class="form-field endpoint-field">
+        <label for="endpoint">API-Endpunkt</label>
+        <input
+          id="endpoint"
+          type="url"
+          placeholder="https://example.org/helldesk_request"
+        >
+      </div>
+
+      <div class="form-field">
+        <label for="userId">Deine Benutzerkennung</label>
+        <input id="userId" type="text" value="hel" autocomplete="username">
+      </div>
+
+      <div class="form-field">
+        <label for="ticketFilter">Anzeigen</label>
+        <select id="ticketFilter">
+          <option value="all">Alle Tickets</option>
+          <option value="own">Eigene Tickets</option>
+        </select>
+      </div>
+
+      <button id="loadButton" type="button">Tickets laden</button>
+    </section>
+
+    <div id="message" class="message" role="status" aria-live="polite"></div>
+
+    <div class="workspace">
+      <section class="panel ticket-panel" aria-label="Ticketliste">
+        <div class="panel-heading">
+          <h2>Aktuellste Tickets</h2>
+          <span id="ticketCount" class="subtle">0 Tickets</span>
+        </div>
+
+        <div class="list-labels" aria-hidden="true">
+          <span>ID</span>
+          <span>Titel</span>
+          <span>Ersteller</span>
+          <span>Status</span>
+        </div>
+
+        <div id="ticketList" class="ticket-list">
+          <div class="empty">Tickets werden geladen …</div>
+        </div>
+      </section>
+
+      <section class="panel detail-panel" aria-label="Ticketdetails">
+        <div class="panel-heading">
+          <h2>Ticketdetails</h2>
+          <span id="detailHint" class="subtle">Kein Ticket ausgewählt</span>
+        </div>
+
+        <div id="ticketDetails" class="detail-content">
+          <div class="empty">
+            Wähle links einen Titel aus, um die Ticketdetails anzuzeigen.
+          </div>
+        </div>
+      </section>
+    </div>
+  </main>
+</body>
+</html>

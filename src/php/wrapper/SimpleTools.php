@@ -82,7 +82,7 @@ class SimpleTools
             {
                 return $pdo->lastInsertId();
             }
-            catch (Exception $e)
+            catch (\Exception $e)
             {
                 return -1;
             }
@@ -116,7 +116,7 @@ class SimpleTools
             {
                 return $pdo->lastInsertId($string_table_name_for_last_insert_command );
             }
-            catch (Exception $e)
+            catch (\Exception $e)
             {
                 return -1;
             }
@@ -133,7 +133,7 @@ class SimpleTools
         $new_array=array();
         foreach ($array_keys as $key)
         {
-            if (issset($array_to_filter[$key]))
+            if (isset($array_to_filter[$key]))
             {
                 if ($bool_keys_and_values)
                     $new_array[$key]=$array_to_filter[$key];
@@ -271,8 +271,8 @@ class SimpleTools
             $my_field_str .= $key;
             array_push($my_values,$value);
         }
-        $str_sql .= "($my_field_str) VALUES " . \core\tools\SimpleTools::createInStatementString($my_values);
-        return \core\tools\SimpleTools::exec_pdo_statement($pdo,$str_sql,$my_values,true);
+        $str_sql .= "($my_field_str) VALUES " . SimpleTools::createInStatementString($my_values);
+        return SimpleTools::exec_pdo_statement($pdo,$str_sql,$my_values,true);
     }
     
     public static function updateDatasetRow($pdo,$table_name,$dataset_as_assoc,$primary_key_column_name)
@@ -295,7 +295,7 @@ class SimpleTools
         if ($primary_key_value === null) throw new \Exception("Kein gültiger Primärschlüssel '$primary_key_column_name' im Datensatz vorhanden!");
         array_push($my_values,$primary_key_value);
         $str_sql .= $my_field_str . ' WHERE ' . $primary_key_column_name . '=?;';
-        return \core\tools\SimpleTools::exec_pdo_statement($pdo,$str_sql,$my_values,true);
+        return SimpleTools::exec_pdo_statement($pdo,$str_sql,$my_values,true);
     }
 
 

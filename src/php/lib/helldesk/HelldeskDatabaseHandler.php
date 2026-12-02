@@ -1,7 +1,8 @@
 <?php
 
-namespace OCA\LehrerZimmerOnline\core\database;
+namespace OCA\LehrerZimmerOnline\helldesk;
 
+use Exception;
 use OCA\LehrerZimmerOnline\core\tools\SimpleTools;
 use PDO;
 
@@ -39,22 +40,13 @@ class HelldeskDatabaseHandler
   {
     $tableStatements = [
       // Benutzerkonten für Anfragende und Support-Mitarbeitende.
-      "
-      CREATE TABLE IF NOT EXISTS users (
-        id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
-        name VARCHAR(150) NOT NULL,
-        email VARCHAR(255) NOT NULL UNIQUE,
-        password_hash VARCHAR(255) NOT NULL,
-        role VARCHAR(30) NOT NULL DEFAULT 'user',
-        created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
-        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
-        ",
 
         // Kategorien zur thematischen Einordnung von Tickets.
         "
         CREATE TABLE IF NOT EXISTS categories (
           id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
           name VARCHAR(120) NOT NULL UNIQUE,
+          ordernumber BIGINT UNSIGNED,
           description TEXT NULL
           ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
           ",
@@ -81,9 +73,10 @@ class HelldeskDatabaseHandler
               CREATE TABLE IF NOT EXISTS tickets (
                 id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
                 title VARCHAR(255) NOT NULL,
+                room  VARCHAR(20),
                 description TEXT NOT NULL,
-                created_by BIGINT UNSIGNED NOT NULL,
-                assigned_to BIGINT UNSIGNED NULL,
+                created_by VARCHAR(20) NOT NULL,
+                assigned_to VARCHAR(20) NOT NULL,
                 category_id BIGINT UNSIGNED NULL,
                 status_id BIGINT UNSIGNED NOT NULL,
                 priority_id BIGINT UNSIGNED NOT NULL,
@@ -92,9 +85,7 @@ class HelldeskDatabaseHandler
                 ON UPDATE CURRENT_TIMESTAMP,
                 closed_at DATETIME NULL,
 
-                CONSTRAINT fk_tickets_created_by
-                FOREIGN KEY (created_by) REFERENCES users(id),
-
+          
                 CONSTRAINT fk_tickets_category
                 FOREIGN KEY (category_id) REFERENCES categories(id)
                 ON DELETE SET NULL,
@@ -105,8 +96,7 @@ class HelldeskDatabaseHandler
                 CONSTRAINT fk_tickets_priority
                 FOREIGN KEY (priority_id) REFERENCES ticket_priorities(id),
 
-                INDEX idx_tickets_status (status_id),
-                INDEX idx_tickets_assigned_to (assigned_to)
+                INDEX idx_tickets_status (status_id)
                 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
                 ",
 
@@ -137,7 +127,11 @@ class HelldeskDatabaseHandler
     // Tabellen in der definierten Reihenfolge anlegen, damit
     // referenzierte Tabellen vor ihren Fremdschlüsseln vorhanden sind.
     foreach ($tableStatements as $sql) {
-      SimpleTools::exec_pdo_statement($this->pdo, $sql);
+      try {SimpleTools::exec_pdo_statement($this->pdo, $sql);}
+      catch(Exception $e)  {
+        print_r($sql);
+        die();
+      }
     }
 
     // Ergänzt filepath bei Datenbanken, in denen ticket_comments
@@ -210,4 +204,165 @@ class HelldeskDatabaseHandler
       );
     }
   }
+
+/**
+   * Fügt eine neue Kategorie hinzu.
+   *
+   * @param string      $name        Name der Kategorie
+   * @param string|null $description Optionale Beschreibung
+   *
+   * @return int ID der neu angelegten Kategorie
+   *
+   * @throws InvalidArgumentException Wenn der Kategoriename leer ist
+   * @throws PDOException             Bei einem Datenbankfehler,
+   *                                  z. B. bei einem doppelten Namen
+   */
+  public function addCategorie(string $name,?string $description = null): int {
+
+  $name = trim($name);
+
+    if ($name === '') {
+      throw new \InvalidArgumentException(
+        'Der Kategoriename darf nicht leer sein.'
+      );
+    }
+
+    $sql = '
+      INSERT INTO categories (name, description)
+      VALUES (:name, :description)
+    ';
+
+    $statement = $this->pdo->prepare($sql);
+    $statement->execute([
+      ':name' => $name,
+      ':description' => $description,
+    ]);
+
+    return (int) $this->pdo->lastInsertId();
+  }
+
+  /**
+   * Liefert alle Kategorien alphabetisch sortiert zurück.
+   */
+  public function getCategories(): array {
+    $sql = 'SELECT id, name, description,ordernumber FROM categories ORDER BY ordernumber ASC';
+    return SimpleTools::exec_pdo_and_get_assoc($this->pdo,$sql);
+  }
+
+  /**
+   * Liefert alle Tickets zurück, neueste zuerst.
+   *
+   * @return array<int, array<string, mixed>>
+   */
+  public function getAllTickets(): array
+  {
+    $sql = '
+    SELECT *
+    FROM tickets
+    ORDER BY created_at DESC, id DESC
+    ';
+
+    return SimpleTools::exec_pdo_and_get_assoc($this->pdo, $sql);
+  }
+
+
+  public function updateCategory(array $array) {
+    SimpleTools::updateDatasetRow($this->pdo,"categories",$array,"id");
+  }
+
+  public function deleteCategory(int $id) {
+    SimpleTools::exec_pdo_statement($this->pdo,"DELETE FROM categories WHERE id=?",array($id));
+  }
+
+/**
+   * Legt ein neues Ticket an.
+   *
+   * Pflichtfelder: title, description, created_by, assigned_to,
+   * status_id und priority_id. room und category_id sind optional.
+   *
+   * @param array $ticket Daten des Tickets
+   * @return int ID des neu angelegten Tickets
+   * @throws \InvalidArgumentException Bei fehlenden oder ungültigen Angaben
+   */
+  public function createTicket(array $ticket): int
+  {
+    $requiredFields = [
+      'title',
+      'description',
+      'created_by',
+      'assigned_to',
+      'status_id',
+      'priority_id',
+    ];
+
+    foreach ($requiredFields as $field) {
+      if (!isset($ticket[$field]) || trim((string) $ticket[$field]) === '') {
+        throw new \InvalidArgumentException(
+          sprintf('Das Pflichtfeld "%s" fehlt oder ist leer.', $field)
+        );
+      }
+    }
+
+    $statusId = (int) $ticket['status_id'];
+    $priorityId = (int) $ticket['priority_id'];
+
+    if ($statusId <= 0 || $priorityId <= 0) {
+      throw new \InvalidArgumentException(
+        'status_id und priority_id müssen positive IDs sein.'
+      );
+    }
+
+    $sql = '
+      INSERT INTO tickets (
+        title,
+        room,
+        description,
+        created_by,
+        assigned_to,
+        category_id,
+        status_id,
+        priority_id
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+    ';
+
+    SimpleTools::exec_pdo_statement($this->pdo, $sql, [
+      trim((string) $ticket['title']),
+      isset($ticket['room']) && trim((string) $ticket['room']) !== ''
+        ? trim((string) $ticket['room'])
+        : null,
+      trim((string) $ticket['description']),
+      trim((string) $ticket['created_by']),
+      trim((string) $ticket['assigned_to']),
+      isset($ticket['category_id']) && $ticket['category_id'] !== ''
+        ? (int) $ticket['category_id']
+        : null,
+      $statusId,
+      $priorityId,
+    ]);
+
+    return (int) $this->pdo->lastInsertId();
+  }
+
+  /**
+   * Löscht ein Ticket anhand seiner ID.
+   *
+   * @param int $id ID des zu löschenden Tickets
+   * @return void
+   * @throws \InvalidArgumentException Wenn die ID ungültig ist
+   */
+  public function removeTicket(int $id)
+  {
+    if ($id <= 0) {
+      throw new \InvalidArgumentException('Die Ticket-ID muss positiv sein.');
+    }
+
+    return SimpleTools::exec_pdo_statement($this->pdo,'DELETE FROM tickets WHERE id = ?',[$id]);
+
+
+  }
+
+
+
+
+
 }
